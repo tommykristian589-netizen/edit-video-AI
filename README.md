@@ -34,7 +34,15 @@ python scripts/vtool.py cut     video.mov 2 6 potongan.mp4
 python scripts/vtool.py extend  potongan.mp4 lebih_panjang.mp4 --mode slowmo --factor 1.5
 python scripts/vtool.py replace video.mov 7.3 9.56 klip_ai.mp4 hasil.mp4 --audio ambient
 python scripts/vtool.py concat  gabungan.mp4 a.mp4 b.mp4 c.mp4
+python scripts/vtool.py capcut  video.mov 7.3 9.56 klip_ai.mp4 --name "Cowok Makan Roti" --audio ambient
 ```
+
+## Terhubung ke CapCut
+
+Perintah `capcut` mengirim hasil edit ke CapCut desktop (macOS) sebagai proyek baru yang masih
+bisa diedit. Syaratnya, skill `capcut-auto-edit` (di `~/.claude/skills/capcut-auto-edit`) terpasang
+dan CapCut ditutup saat draft ditulis. Potongan video disimpan di `~/Movies/edit-video-ai/<nama>/`.
+Jangan pindahkan folder itu sebelum ekspor dari CapCut.
 
 ## Catatan
 

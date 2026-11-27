@@ -12,6 +12,9 @@ Perintah:
   extend   <video> <out.mp4> --mode slowmo|freeze|loop|boomerang [--factor F] [--seconds S] [--times N]
   replace  <video> <mulai> <selesai> <klip> <out.mp4> [--audio clip|ambient|mute] [--extend-mode ... ]
   concat   <out.mp4> <video1> <video2> ...           Sambung (dinormalisasi otomatis)
+  capcut   <video> <mulai> <selesai> <klip> --name "Judul" [opsi replace] [--bgm f --title t --fill]
+           Simpan potongan ke ~/Movies/edit-video-ai/<Judul>/ lalu buat draft CapCut
+           (butuh skill capcut-auto-edit; CapCut harus ditutup)
 """
 import argparse
 import os
@@ -250,6 +253,83 @@ def cmd_replace(a):
     print(f"{a.out}  ({probe(a.out)['duration']:.2f} detik; asli {src['duration']:.2f} detik)")
 
 
+CAPCUT_SCRIPT = os.path.expanduser("~/.claude/skills/capcut-auto-edit/autoedit.py")
+
+
+def capcut_running():
+    return subprocess.run(["pgrep", "-x", "CapCut"], capture_output=True).returncode == 0
+
+
+def cmd_capcut(a):
+    """Simpan potongan (awal, klip AI, akhir) ke folder tetap lalu buat draft CapCut.
+
+    CapCut membaca media dari lokasi aslinya, jadi potongan disimpan di
+    ~/Movies/edit-video-ai/<nama>/ (bukan folder sementara) dan tidak boleh dipindah
+    sebelum ekspor.
+    """
+    if not os.path.exists(CAPCUT_SCRIPT):
+        sys.exit("Skill capcut-auto-edit tidak ditemukan di " + CAPCUT_SCRIPT)
+    src = probe(a.video)
+    w, h = even(src["width"]), even(src["height"])
+    fps = round(src["fps"] or 30)
+    end = min(a.end, src["duration"])
+    outdir = os.path.expanduser(os.path.join(a.dir, re.sub(r"[^\w\- ]", "_", a.name)))
+    os.makedirs(outdir, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="vtool_")
+    parts = []
+
+    if a.start > 0.05:
+        p = os.path.join(outdir, "01_awal.mp4")
+        run(["-i", a.video, "-t", str(a.start)] + ENC + [p])
+        parts.append(p)
+
+    clip = a.clip
+    if a.extend_mode:
+        clip = os.path.join(tmp, "clip_ext.mp4")
+        extend(a.clip, clip, a.extend_mode, a.factor, a.seconds, a.times)
+    p = os.path.join(outdir, "02_klip_ai.mp4")
+    if a.audio == "ambient" and src["audio"]:
+        amb = os.path.join(tmp, "ambient.m4a")
+        run(["-ss", str(a.start), "-to", str(end), "-i", a.video, "-vn",
+             "-c:a", "aac", "-ar", "44100", "-ac", "2", amb])
+        normalize(clip, p, w, h, fps, audio_src=amb)
+    else:
+        normalize(clip, p, w, h, fps, mute=(a.audio == "mute"))
+    parts.append(p)
+
+    if end < src["duration"] - 0.05:
+        p = os.path.join(outdir, "03_akhir.mp4")
+        run(["-ss", str(end), "-i", a.video] + ENC + [p])
+        parts.append(p)
+    shutil.rmtree(tmp, ignore_errors=True)
+
+    for p in parts:
+        print(f"  {os.path.basename(p)}  {probe(p)['duration']:.2f} detik")
+
+    ratio = a.ratio
+    if not ratio:
+        r = w / h
+        ratio = "9:16" if r < 0.7 else "16:9" if r > 1.4 else "1:1"
+    cmd = [sys.executable if a.python is None else a.python, CAPCUT_SCRIPT,
+           "--name", a.name, "--ratio", ratio]
+    if a.fill:
+        cmd.append("--fill")
+    for flag in ("bgm", "bgm_volume", "title", "srt"):
+        val = getattr(a, flag)
+        if val is not None:
+            cmd += ["--" + flag.replace("_", "-"), str(val)]
+    if a.dry_run:
+        cmd.append("--dry-run")
+    elif capcut_running():
+        sys.exit("CapCut sedang terbuka. Tutup dulu (Cmd+Q) lalu jalankan lagi; "
+                 f"potongan sudah tersimpan di {outdir}")
+    cmd += parts
+    res = subprocess.run(cmd, text=True)
+    if res.returncode != 0:
+        sys.exit("autoedit.py gagal")
+    print(f"Potongan tersimpan di: {outdir}  (jangan dipindah sebelum ekspor dari CapCut)")
+
+
 def main():
     global FF
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -287,7 +367,22 @@ def main():
     s = sp.add_parser("concat"); s.add_argument("out"); s.add_argument("videos", nargs="+")
     s.set_defaults(f=cmd_concat)
 
+    s = sp.add_parser("capcut", help="ganti adegan lalu kirim potongannya ke CapCut sebagai draft")
+    s.add_argument("video"); s.add_argument("start", type=float); s.add_argument("end", type=float)
+    s.add_argument("clip"); s.add_argument("--name", required=True, help="nama proyek CapCut")
+    s.add_argument("--audio", choices=["clip", "ambient", "mute"], default="clip")
+    ext_opts(s, False)
+    s.add_argument("--dir", default="~/Movies/edit-video-ai", help="folder tetap untuk potongan")
+    s.add_argument("--ratio", choices=["9:16", "16:9", "1:1", "4:5", "3:4"])
+    s.add_argument("--fill", action="store_true")
+    s.add_argument("--bgm"); s.add_argument("--bgm-volume", type=float)
+    s.add_argument("--title"); s.add_argument("--srt")
+    s.add_argument("--python", help="python untuk autoedit.py (default: python yang sama)")
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(f=cmd_capcut)
+
     a = p.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
     FF = ffmpeg_bin()
     a.f(a)
 

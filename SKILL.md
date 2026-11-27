@@ -1,6 +1,6 @@
 ---
 name: edit-video-ai
-description: Edit video dengan bantuan AI. Mengecek isi video lewat lembar frame bertanda waktu, memotong segmen, mengganti orang atau adegan dengan klip buatan AI (image-to-video dari foto), memanjangkan adegan (slow motion, freeze, loop, boomerang, atau klip AI yang lebih panjang), lalu menyambung semuanya dengan audio yang rapi. Gunakan skill ini setiap kali pengguna minta "ganti orang di video", "ganti cewek/cowok yang makan dengan orang di foto", "panjangin adegan", "potong video", "sambung klip", "bikin klip AI lalu gabungkan", "edit video TikTok/Reels/Shorts pakai AI", atau mengirim file video (.mp4/.mov) bersama foto orang untuk diedit, walaupun tidak menyebut kata "skill" atau "AI".
+description: Edit video dengan bantuan AI. Mengecek isi video lewat lembar frame bertanda waktu, memotong segmen, mengganti orang atau adegan dengan klip buatan AI (image-to-video dari foto), memanjangkan adegan (slow motion, freeze, loop, boomerang, atau klip AI yang lebih panjang), lalu menyambung semuanya dengan audio yang rapi, atau mengirim potongannya ke CapCut sebagai draft yang bisa diedit lagi. Gunakan skill ini setiap kali pengguna minta "ganti orang di video", "ganti cewek/cowok yang makan dengan orang di foto", "panjangin adegan", "potong video", "sambung klip", "bikin klip AI lalu gabungkan", "edit video TikTok/Reels/Shorts pakai AI", "lanjutkan di CapCut", "kirim ke CapCut", atau mengirim file video (.mp4/.mov) bersama foto orang untuk diedit, walaupun tidak menyebut kata "skill" atau "AI".
 ---
 
 # Edit Video dengan AI
@@ -111,6 +111,30 @@ python scripts/vtool.py replace video.mov 7.3 9.56 klip_ai.mp4 hasil.mp4 --audio
 
 Alat lain: `cut` (potong), `extend` (panjangkan satu klip), `concat` (sambung banyak klip,
 dinormalisasi otomatis).
+
+## 4b. Kirim ke CapCut (bila pengguna memakai CapCut)
+
+Kalau pengguna ingin menyelesaikan editan di CapCut (atau skill `capcut-auto-edit` terpasang
+dan pengguna menyebut CapCut), jangan merender satu file. Kirim potongannya sebagai **draft
+CapCut** supaya tiap bagian masih bisa digeser, dipotong, dan diberi efek di CapCut:
+
+```bash
+python scripts/vtool.py capcut video.mov 7.3 9.56 klip_ai.mp4 --name "Cowok Makan Roti" \
+  --audio ambient [--extend-mode slowmo --factor 1.5] [--bgm musik.mp3 --title "teks"] --dry-run
+```
+
+- Perintah ini menyimpan `01_awal.mp4`, `02_klip_ai.mp4`, dan `03_akhir.mp4` di
+  `~/Movies/edit-video-ai/<nama>/`, lalu memanggil `~/.claude/skills/capcut-auto-edit/autoedit.py`.
+  Folder itu harus tetap ada karena CapCut membaca media dari lokasi aslinya, bukan menyalinnya.
+  Ingatkan pengguna agar tidak memindah atau menghapus folder itu sebelum ekspor.
+- Jalankan `--dry-run` dulu. Setelah itu minta pengguna **menutup CapCut (Cmd+Q)**, karena CapCut
+  menimpa daftar proyeknya saat keluar. Jangan menutup paksa CapCut, karena bisa ada editan yang
+  belum tersimpan. Script menolak jalan kalau CapCut masih terbuka.
+- Jalankan lagi tanpa `--dry-run`. Proyeknya muncul paling atas di halaman depan CapCut.
+  Sarankan **Teks > Teks otomatis** untuk subtitle, dan transisi atau efek ditambah manual di CapCut.
+- Klip apa pun (hasil `cut`, `extend`, `concat`) juga bisa dikirim langsung:
+  `python3 ~/.claude/skills/capcut-auto-edit/autoedit.py --name "Judul" a.mp4 b.mp4`.
+  Simpan dulu file-file itu di folder tetap, jangan di folder sementara.
 
 ## 5. Periksa sebelum menyerahkan
 
